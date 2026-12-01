@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Spielebox</string>
+    <string name="widget_daily_name">Tagesrätsel</string>
+    <string name="widget_daily_description">Sudoku, Nonogramm und Puzzle des Tages und deine Serie.</string>
+    <string name="widget_resume_name">Weiterspielen</string>
+    <string name="widget_resume_description">Dein zuletzt gespieltes Spiel, mit einem Tipp geht es weiter.</string>
+    <string name="widget_quickstart_name">Schnellstart</string>
+    <string name="widget_quickstart_description">Alle acht Spiele mit einem Tipp starten. Angefangene Spiele werden fortgesetzt.</string>
+</resources>
