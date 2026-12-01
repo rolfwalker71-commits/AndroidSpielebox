@@ -171,3 +171,12 @@ class Store(context: Context, dirName: String = "spielebox") {
         private val recentSer = ListSerializer(String.serializer())
     }
 }
+
+/** Ein angefangenes Spiel, das weitergespielt werden kann (Startseite, Widgets). */
+@Serializable
+data class ResumeEntry(val kind: String, val title: String, val detail: String, val elapsed: Double) {
+    val gameKind: GameKind? get() = GameKind.from(kind)
+}
+
+/** «noch 1 Feld offen» / «noch n Felder offen», wie in iOS `WidgetSync`. */
+fun openFields(n: Int): String = if (n == 1) "noch 1 Feld offen" else "noch $n Felder offen"
