@@ -29,7 +29,7 @@ sh scripts/release.sh [versionCode] [versionName]   # signierte Release-APK → 
 
 - Version in `app/build.gradle.kts`: `versionName` von Hand, `versionCode` als Datum + Laufnummer (`yyyymmddNN`), muss bei jedem Release steigen.
 - Signierung: Release-Schlüssel `/Volumes/INT_SSD_VOL2/DEVELOPMENT/spielebox-android-release.jks`, Zugangsdaten in `keystore.properties` (beides **nicht** im Repo). Ohne diesen Schlüssel lassen sich keine Updates mehr installieren.
-- Verteilung: `Spielebox.apk` und `icon.png` liegen im Repo auf `main` (von `scripts/release.sh` erzeugt).
+- Verteilung: `Spielebox.apk` und `icon.png` liegen im Repo auf `main` und zusätzlich als Assets am GitHub-Release `v<versionName>` (`scripts/release.sh` erzeugt beides).
 - Generatoren müssen dieselben Zufallszahlen in derselben Reihenfolge ziehen wie der Swift-Code; Referenzwerte stammen aus kompiliertem Swift (`swiftc`) und stehen in den Tests.
 - Release-Build läuft mit R8: neue Reflection-Nutzer brauchen Regeln in `app/proguard-rules.pro`. Release-APK nach Änderungen kurz im Emulator starten.
 - Layout: Handy hoch/quer und Tablet; `BoxWithConstraints` + `widthClass`/`isLandscape` aus `:core`, Systemleisten per `safeDrawingPadding`.

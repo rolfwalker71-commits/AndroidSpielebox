@@ -33,4 +33,4 @@ Android-Fassung der iOS-App Spielebox (Repo `rolfwalker71-commits/Spielebox`), m
 - Kotlin + Jetpack Compose, ein Gradle-Modul je Spiel; keine Google Play Services, keine Fremdbibliotheken ausser AndroidX/Glance/kotlinx.
 - Zu zweit über lokales WLAN (NSD + TCP) statt Bluetooth/Nearby, damit keine Play Services nötig sind.
 - Eigener Release-Schlüssel statt Debug-Schlüssel, damit Updates ohne Datenverlust installierbar sind.
-- APK und `icon.png` werden auf `main` eingecheckt (Wunsch Rolf), nicht als GitHub-Release.
+- APK und `icon.png` werden auf `main` eingecheckt und zusätzlich als GitHub-Release veröffentlicht (Wunsch Rolf). Erstes Release: v0.1.0 am 01.12.2026.
