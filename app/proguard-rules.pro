@@ -1,0 +1,4 @@
+-keepattributes *Annotation*, InnerClasses
+-keep,includedescriptorclasses class ch.rolfwalker.spielebox.**$$serializer { *; }
+-keepclassmembers class ch.rolfwalker.spielebox.** { *** Companion; }
+-keepclasseswithmembers class ch.rolfwalker.spielebox.** { kotlinx.serialization.KSerializer serializer(...); }
