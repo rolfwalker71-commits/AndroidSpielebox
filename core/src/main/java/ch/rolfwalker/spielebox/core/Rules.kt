@@ -95,6 +95,13 @@ fun RulesSheet(kind: RulesKind, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        val dark = LocalDark.current
+        androidx.compose.runtime.SideEffect {
+            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
+                androidx.core.view.WindowCompat.getInsetsController(w, view).isAppearanceLightStatusBars = !dark
+            }
+        }
         RulesContent(kind, onDismiss)
     }
 }
