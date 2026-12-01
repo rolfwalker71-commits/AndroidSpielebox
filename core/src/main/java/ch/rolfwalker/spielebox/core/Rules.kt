@@ -275,7 +275,7 @@ object Rules {
             intro = "Setze ein Bild aus Teilen zusammen, vom kleinen Puzzle mit 12 Teilen bis zu 400 Teilen.",
             rules = listOf(
                 "Wähle die Anzahl Teile und ein Motiv: ein eingebautes Foto, eine Zeichnung oder ein eigenes Foto.",
-                "Die Teile liegen in der Ablage unten. Ziehe ein Teil nach oben auf den Tisch und lege es irgendwo ab. Wischst du seitwärts über die Teile, scrollt die Ablage und zeigt weitere Teile.",
+                "Die Teile liegen in der Ablage unten. Ziehe ein Teil nach oben auf den Tisch und lege es irgendwo ab. Wischst du seitwärts über die Teile, scrollt die Ablage und zeigt weitere Teile. Im Querformat liegt die Ablage rechts: Dort scrollst du auf und ab und ziehst ein Teil nach links auf den Tisch oder hältst es kurz gedrückt.",
                 "Passt ein Teil an seinen richtigen Platz, rastet es von selbst ein. Du musst keine Reihenfolge einhalten.",
                 "Das Puzzle ist fertig, wenn alle Teile eingerastet sind.",
             ),
