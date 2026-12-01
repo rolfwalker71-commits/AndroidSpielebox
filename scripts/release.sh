@@ -1,7 +1,7 @@
 #!/bin/bash
 # Signierte Release-APK bauen und mit icon.png ins Repo-Wurzelverzeichnis legen.
 # Mit versionName wird danach ein GitHub-Release v<versionName> mit APK und icon.png erstellt
-# (vorher committen und pushen; NO_GH_RELEASE=1 überspringt das).
+# (committet und pusht vorher selbst; NO_GH_RELEASE=1 überspringt Commit und Release).
 # Aufruf: sh scripts/release.sh [versionCode] [versionName]
 #   z. B. sh scripts/release.sh 2026120102 0.1.1
 # Braucht keystore.properties (nicht im Repo) mit storeFile/storePassword/keyAlias/keyPassword.
@@ -17,8 +17,11 @@ sips -z 1024 1024 art/icon-1024.png --out icon.png >/dev/null 2>&1 || true
 echo "Fertig: Spielebox.apk ($(du -h Spielebox.apk | cut -f1)), icon.png"
 
 # GitHub-Release v<versionName> mit APK und icon.png (nur wenn versionName angegeben).
-# Vorher die neue Spielebox.apk committen und pushen, damit das Tag auf dem richtigen Stand liegt.
+# Vorher werden Version, APK und icon.png committet und gepusht, damit das Tag auf diesem Stand liegt.
 if [ $# -ge 2 ] && [ "${NO_GH_RELEASE:-}" = "" ]; then
+  git add app/build.gradle.kts Spielebox.apk icon.png
+  git commit -m "Release $2 ($1)" || true
+  git push
   tmp=$(mktemp -d); cp Spielebox.apk "$tmp/Spielebox-$2.apk"
   gh release create "v$2" --target main --title "Spielebox $2" --generate-notes "$tmp/Spielebox-$2.apk" icon.png
 fi

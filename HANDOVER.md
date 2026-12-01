@@ -27,7 +27,7 @@ Android-Fassung der iOS-App Spielebox (Repo `rolfwalker71-commits/Spielebox`), m
 1. APK auf Rolfs Handy und Tablet installieren und durchspielen, Rückmeldungen sammeln.
 2. Zwei Geräte im selben WLAN verbinden (Vier gewinnt, Schiffe, Puzzle-Wettlauf).
 3. Widgets auf dem Startbildschirm platzieren, Erinnerung einschalten und prüfen.
-4. Neues Release: `sh scripts/release.sh <versionCode> <versionName>`, dann committen und pushen.
+4. Neues Release: `sh scripts/release.sh <versionCode> <versionName>` baut, testet, committet und pusht die APK und erstellt das GitHub-Release `v<versionName>`.
 
 ## Entscheidungen
 - Kotlin + Jetpack Compose, ein Gradle-Modul je Spiel; keine Google Play Services, keine Fremdbibliotheken ausser AndroidX/Glance/kotlinx.
