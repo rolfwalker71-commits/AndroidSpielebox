@@ -164,6 +164,7 @@ fun HomeScreen(deepLink: DeepLink?, onDeepLinkHandled: () -> Unit) {
     val stack = remember { mutableStateListOf<Route>() }
     var showStats by remember { mutableStateOf(false) }
     var showPuzzleSetup by remember { mutableStateOf(false) }
+    var showPuzzleOnlineSetup by remember { mutableStateOf(false) }
     var rulesKind by remember { mutableStateOf<RulesKind?>(null) }
     var replaceAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingPuzzleReplace by remember { mutableStateOf(false) }
@@ -333,9 +334,9 @@ fun HomeScreen(deepLink: DeepLink?, onDeepLinkHandled: () -> Unit) {
         val action = uri.host
         val kind = uri.lastPathSegment?.let { GameKind.from(it) }
         if (uri.scheme != "spielebox" || action == null || kind == null) { onDeepLinkHandled(); return@LaunchedEffect }
-        val somethingOpen = stack.isNotEmpty() || showPuzzleSetup || showStats || rulesKind != null
+        val somethingOpen = stack.isNotEmpty() || showPuzzleSetup || showPuzzleOnlineSetup || showStats || rulesKind != null
         stack.clear()
-        showPuzzleSetup = false; showStats = false; rulesKind = null
+        showPuzzleSetup = false; showPuzzleOnlineSetup = false; showStats = false; rulesKind = null
         replaceAction = null; pendingDailyPuzzle = false; pendingPuzzleReplace = false
         delay(if (somethingOpen) 350 else 60)
         when (action) {
@@ -370,7 +371,10 @@ fun HomeScreen(deepLink: DeepLink?, onDeepLinkHandled: () -> Unit) {
                     startNonogram = { startNonogram(it, false) },
                     startSolitaire = ::startSolitaire,
                     newPuzzle = ::newPuzzle,
-                    joinPuzzle = { push(Route.Puzzle(PuzzleRequest.RaceGuest)) },
+                    joinPuzzle = { push(Route.Puzzle(PuzzleRequest.RaceGuest())) },
+                    // Der Wettlauf speichert nichts, ein laufendes Puzzle bleibt erhalten: keine Rückfrage nötig.
+                    hostPuzzleOnline = { showPuzzleOnlineSetup = true },
+                    joinPuzzleOnline = { push(Route.Puzzle(PuzzleRequest.RaceGuest(online = true))) },
                     push = ::push,
                 ),
             )
@@ -393,6 +397,13 @@ fun HomeScreen(deepLink: DeepLink?, onDeepLinkHandled: () -> Unit) {
         PuzzleSetupSheet(
             onStart = { req -> showPuzzleSetup = false; push(Route.Puzzle(req)) },
             onDismiss = { showPuzzleSetup = false },
+        )
+    }
+    if (showPuzzleOnlineSetup) {
+        PuzzleSetupSheet(
+            onStart = { req -> showPuzzleOnlineSetup = false; push(Route.Puzzle(req)) },
+            onDismiss = { showPuzzleOnlineSetup = false },
+            onlineOnly = true,
         )
     }
     replaceAction?.let { action ->
@@ -482,6 +493,8 @@ private class HomeActions(
     val startSolitaire: (Int) -> Unit,
     val newPuzzle: () -> Unit,
     val joinPuzzle: () -> Unit,
+    val hostPuzzleOnline: () -> Unit,
+    val joinPuzzleOnline: () -> Unit,
     val push: (Route) -> Unit,
 )
 
@@ -818,6 +831,11 @@ private class HomeUi(
                 PillSpec("Eröffnen", "Zwei Geräte", Theme.vier) { actions.push(Route.VierLink(PeerLink(PeerLink.Role.HOST, "vier"))) },
                 PillSpec("Beitreten", "Zwei Geräte", Theme.puzzle) { actions.push(Route.VierLink(PeerLink(PeerLink.Role.GUEST, "vier"))) },
             ), columns = 3)
+            OnlinePills(
+                Theme.vier,
+                host = { actions.push(Route.VierLink(PeerLink.online(PeerLink.Role.HOST, "vier"))) },
+                join = { actions.push(Route.VierLink(PeerLink.online(PeerLink.Role.GUEST, "vier"))) },
+            )
         }
     }
 
@@ -836,6 +854,11 @@ private class HomeUi(
                 PillSpec("Eröffnen", "Zwei Geräte", Theme.schiffe) { actions.push(Route.SchiffeLink(PeerLink(PeerLink.Role.HOST, "schiffe"))) },
                 PillSpec("Beitreten", "Zwei Geräte", Theme.puzzle) { actions.push(Route.SchiffeLink(PeerLink(PeerLink.Role.GUEST, "schiffe"))) },
             ), columns = 2)
+            OnlinePills(
+                Theme.schiffe,
+                host = { actions.push(Route.SchiffeLink(PeerLink.online(PeerLink.Role.HOST, "schiffe"))) },
+                join = { actions.push(Route.SchiffeLink(PeerLink.online(PeerLink.Role.GUEST, "schiffe"))) },
+            )
         }
     }
 
@@ -846,7 +869,17 @@ private class HomeUi(
                 PillSpec("Neues Puzzle", "Teile frei ablegen", Theme.puzzle) { actions.newPuzzle() },
                 PillSpec("Beitreten", "Wettlauf mit Freund", Theme.sky) { actions.joinPuzzle() },
             ), columns = 2)
+            OnlinePills(Theme.puzzle, host = { actions.hostPuzzleOnline() }, join = { actions.joinPuzzleOnline() })
         }
+    }
+
+    /** Spiel übers Internet mit Code, auch mit iPhones. */
+    @Composable
+    private fun OnlinePills(color: Color, host: () -> Unit, join: () -> Unit) {
+        PillGrid(listOf(
+            PillSpec("Online eröffnen", "Mit Code übers Internet", color, host),
+            PillSpec("Online beitreten", "Mit Code übers Internet", Theme.sky, join),
+        ), columns = 2)
     }
 
     @Composable

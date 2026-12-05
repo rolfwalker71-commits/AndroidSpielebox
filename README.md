@@ -1,9 +1,10 @@
 # Spielebox für Android
 
-Offline-Spielesammlung für Android-Handys und -Tablets, die Android-Fassung der iOS-App Spielebox:
+Offline spielbare Spielesammlung für Android-Handys und -Tablets, die Android-Fassung der iOS-App Spielebox:
 Sudoku, Killer-Sudoku, Binairo, Nonogramm, Solitaire, Puzzle, Vier gewinnt und Schiffe versenken.
 Dazu Tagesrätsel (gleich wie auf dem iPhone), Statistik, Widgets und eine Erinnerung um 18:30.
-Zu zweit spielen geht über das lokale WLAN, ohne Internet.
+Zu zweit (Vier gewinnt, Schiffe versenken, Puzzle-Wettlauf) geht über das lokale WLAN ohne Internet
+oder übers Internet mit einem Raumcode, auch gegen iPhones (ab der Version nach 0.1.0).
 
 ## Installieren
 

@@ -5,8 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -122,8 +121,8 @@ class LinkConnectionTest {
         val link = PeerLink(PeerLink.Role.HOST, "vier")
         val sent = mutableListOf<String>()
         link.testSend = { sent.add(it) }
-        link.send(listOf(1, 2, 3), ListSerializer(Int.serializer()))
-        assertEquals(listOf("[1,2,3]"), sent)
+        link.send(wireMessage("move") { put("col", 3) })
+        assertEquals(listOf("""{"m":"move","col":3}"""), sent)
         assertEquals(PeerLink.Phase.Idle, link.phase)
         assertTrue(!link.isConnected)
     }

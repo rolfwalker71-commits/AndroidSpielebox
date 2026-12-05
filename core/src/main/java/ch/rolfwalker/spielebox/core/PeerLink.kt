@@ -2,6 +2,7 @@ package ch.rolfwalker.spielebox.core
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
@@ -35,14 +36,20 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +65,17 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,7 +86,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -78,15 +96,21 @@ import java.net.Socket
 import java.util.concurrent.Executor
 
 /**
- * Verbindung zwischen genau zwei Android-Geräten im selben WLAN für Spiele zu zweit (ohne Internet).
- * Ersetzt MultipeerConnectivity der iOS-App: Der Gastgeber öffnet einen TCP-Port und meldet ihn per
+ * Verbindung zwischen genau zwei Geräten für Spiele zu zweit, in zwei Arten:
+ *
+ * **In der Nähe** (zwei Android-Geräte im selben WLAN, ohne Internet): Ersetzt MultipeerConnectivity der iOS-App: Der Gastgeber öffnet einen TCP-Port und meldet ihn per
  * DNS-SD / NSD (`_spielebox._tcp`, Attribut `game`) an, der Gast sucht, löst auf und verbindet sich.
- * Nachrichten sind JSON-Texte, die jedes Spiel selbst kodiert (Rahmenformat siehe [LinkWire]).
+ * Rahmenformat siehe [LinkWire].
+ *
+ * **Online** ([online], übers Internet zwischen iPhone und Android): über den GameHub-Server mit 6-stelligem
+ * Code, siehe [HubClient] und docs/ONLINE.md.
+ *
+ * Nachrichten sind in beiden Arten dieselben JSON-Objekte mit dem Feld «m», die jedes Spiel selbst kodiert.
  *
  * Alle Zustände sind Compose-State und werden nur auf dem Hauptthread geändert; [onData] und [onLost]
  * kommen auf dem Hauptthread. Netzwerkarbeit läuft auf `Dispatchers.IO`.
  */
-class PeerLink(role: Role, val gameId: String) {
+class PeerLink(role: Role, val gameId: String, val online: Boolean = false) {
     enum class Role { HOST, GUEST }
 
     sealed class Phase {
@@ -111,13 +135,38 @@ class PeerLink(role: Role, val gameId: String) {
     var opponentName by mutableStateOf("Mitspieler")
         private set
 
+    /** Online beim Gastgeber: der Code, mit dem der Mitspieler beitritt. */
+    var roomCode by mutableStateOf<String?>(null)
+        private set
+    /** Online: Der Mitspieler ist kurz weg (sein Platz bleibt reserviert). */
+    var peerAway by mutableStateOf(false)
+        private set
+    /** Online: Die eigene Verbindung ist weg, es wird neu verbunden. */
+    var offline by mutableStateOf(false)
+        private set
+    /** War seit dem letzten Start verbunden: Das Spiel bleibt dann offen, auch wenn die Verbindung endet. */
+    var wasConnected by mutableStateOf(false)
+        private set
+
+    /** Verbindung unterbrochen, das Spiel läuft aber weiter. */
+    val interrupted: Boolean get() = isConnected && (peerAway || offline)
+
     /** Lesbarer Gerätename (Einstellung «Gerätename», sonst Modell), z. B. «Pixel 9». */
     val myName: String get() = deviceName
 
     val isConnected: Boolean get() = phase == Phase.Connected
 
-    /** Wird für jede empfangene Nachricht aufgerufen (Hauptthread). */
+    /**
+     * Wird für jede empfangene Nachricht aufgerufen (Hauptthread). Was ankommt, bevor das Spiel bereit ist,
+     * wird aufbewahrt und beim Setzen nachgeliefert.
+     */
     var onData: ((String) -> Unit)? = null
+        set(value) {
+            field = value
+            while (inbox.isNotEmpty()) (field ?: break).invoke(inbox.removeAt(0))
+        }
+    private val inbox = ArrayList<String>()
+    private var hub: HubClient? = null
     /** Verbindung nach dem Start verloren (Hauptthread). */
     var onLost: (() -> Unit)? = null
     /** Nur für Tests: Nachrichten gehen hierhin statt übers Netz. */
@@ -152,6 +201,9 @@ class PeerLink(role: Role, val gameId: String) {
 
     fun start() {
         stop()
+        wasConnected = false
+        // Online beginnt erst mit hostOnline() bzw. joinOnline() (die Lobby fragt zuerst den Namen ab).
+        if (online) return
         session += 1
         val s = session
         if (!Prefs.ready) {
@@ -171,6 +223,71 @@ class PeerLink(role: Role, val gameId: String) {
             Role.HOST -> startHost(s, manager, sc)
             Role.GUEST -> startGuest(s, context, manager)
         }
+    }
+
+    /** Online: Raum eröffnen; der Code erscheint in [roomCode]. */
+    fun hostOnline(name: String) {
+        if (online && role == Role.HOST) connectHub(name, null)
+    }
+
+    /** Online: mit dem Code des Gastgebers beitreten. */
+    fun joinOnline(name: String, code: String) {
+        if (online && role == Role.GUEST) connectHub(name, code)
+    }
+
+    private fun connectHub(name: String, code: String?) {
+        stop()
+        wasConnected = false
+        phase = Phase.Connecting
+        var client: HubClient? = null
+        val listener = object : HubListener {
+            override fun onRoom(code: String) {
+                if (hub !== client) return
+                roomCode = code
+                phase = Phase.Advertising
+            }
+
+            override fun onPeer(name: String) {
+                if (hub !== client) return
+                opponentName = name
+                wasConnected = true
+                phase = Phase.Connected
+            }
+
+            override fun onStatus(peerAway: Boolean, offline: Boolean) {
+                if (hub !== client) return
+                this@PeerLink.peerAway = peerAway
+                this@PeerLink.offline = offline
+            }
+
+            override fun onMessage(message: JsonObject) {
+                if (hub === client) deliver(message.toString())
+            }
+
+            override fun onEnded(message: String) {
+                if (hub !== client) return
+                val connected = phase == Phase.Connected
+                hub = null
+                roomCode = null
+                peerAway = false
+                offline = false
+                phase = Phase.Failed(message)
+                if (connected) onLost?.invoke()
+            }
+        }
+        client = HubClient(BuildConfig.HUB_URL, hubGameId(gameId), name, code, MainScheduler(), listener)
+        hub = client
+        client.start()
+    }
+
+    /** Gastgeber online: Stand des Raums melden («playing», «finished»). */
+    fun publish(status: String) {
+        hub?.publish(status)
+    }
+
+    private fun deliver(text: String) {
+        val handler = onData
+        if (handler != null) handler(text) else inbox.add(text)
     }
 
     fun join(host: Host) {
@@ -215,6 +332,11 @@ class PeerLink(role: Role, val gameId: String) {
 
     fun stop() {
         session += 1
+        hub?.stop(); hub = null
+        roomCode = null
+        peerAway = false
+        offline = false
+        inbox.clear()
         connection?.close(); connection = null
         pendingSocket?.let { closeQuietly(it) }; pendingSocket = null
         server?.let { try { it.close() } catch (_: IOException) { } }; server = null
@@ -225,10 +347,11 @@ class PeerLink(role: Role, val gameId: String) {
         if (phase != Phase.Idle) phase = Phase.Idle
     }
 
-    fun <T> send(message: T, serializer: KSerializer<T>) {
-        val text = Store.json.encodeToString(serializer, message)
-        testSend?.let { it(text); return }
-        connection?.send(text)
+    /** Spielnachricht senden. [reliable] = false nur für Nachrichten, die verfallen dürfen (Puzzle «drag»). */
+    fun send(message: JsonObject, reliable: Boolean = true) {
+        testSend?.let { it(message.toString()); return }
+        val client = hub
+        if (client != null) client.send(message, reliable) else connection?.send(message.toString())
     }
 
     // MARK: Gastgeber
@@ -446,10 +569,11 @@ class PeerLink(role: Role, val gameId: String) {
         var conn: LinkConnection? = null
         conn = LinkConnection(
             link, sc,
-            onMessage = { text -> post(s) { onData?.invoke(text) } },
+            onMessage = { text -> post(s) { deliver(text) } },
             onClosed = { post(s) { if (connection === conn) connectionLost() } },
         )
         connection = conn
+        wasConnected = true
         phase = Phase.Connected
         conn.start()
     }
@@ -470,6 +594,12 @@ class PeerLink(role: Role, val gameId: String) {
 
     companion object {
         const val SERVICE_TYPE = "_spielebox._tcp"
+
+        /** Spiel übers Internet; [gameId] wie bei der Nähe («vier», «schiffe», «puzzle»). */
+        fun online(role: Role, gameId: String) = PeerLink(role, gameId, online = true)
+
+        /** Spielkennung am Server (docs/ONLINE.md). */
+        internal fun hubGameId(gameId: String) = "spielebox-$gameId"
 
         private val deviceName: String by lazy {
             var name: String? = null
@@ -498,7 +628,11 @@ class PeerLink(role: Role, val gameId: String) {
 
 // MARK: - Lobby
 
-/** Wartezimmer: Gastgeber wartet, Gast sucht und wählt. Ist die Verbindung da, erscheint [content]. */
+/**
+ * Wartezimmer: In der Nähe wartet der Gastgeber und der Gast sucht und wählt; online zeigt der Gastgeber einen
+ * Code, den der Gast eingibt. Ist die Verbindung da, erscheint [content] und bleibt auch bei Unterbrüchen offen
+ * (dann mit Hinweis oben).
+ */
 @Composable
 fun LinkLobby(
     link: PeerLink,
@@ -508,12 +642,19 @@ fun LinkLobby(
     onCancel: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    LaunchedEffect(link) { if (link.phase == PeerLink.Phase.Idle) link.start() }
+    LaunchedEffect(link) { if (!link.online && link.phase == PeerLink.Phase.Idle && !link.wasConnected) link.start() }
     DisposableEffect(link) {
         onDispose { if (link.phase != PeerLink.Phase.Connected) link.stop() }
     }
-    if (link.phase == PeerLink.Phase.Connected) {
-        content()
+    if (link.phase == PeerLink.Phase.Connected || link.wasConnected) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            val notice = when {
+                link.interrupted -> "Verbindung unterbrochen, verbinde neu …"
+                else -> (link.phase as? PeerLink.Phase.Failed)?.message
+            }
+            if (notice != null) ConnectionBanner(notice, Modifier.align(Alignment.TopCenter))
+        }
     } else {
         val cancel by rememberUpdatedState(onCancel)
         BackHandler { link.stop(); cancel() }
@@ -521,10 +662,28 @@ fun LinkLobby(
     }
 }
 
+/** Hinweis über dem Spiel, unter der Titelleiste (nimmt keine Berührungen an). */
+@Composable
+private fun ConnectionBanner(text: String, modifier: Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    Text(
+        text, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(start = 16.dp, end = 16.dp, top = 54.dp)
+            .background(Color(0xE6B45309), shape)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
 @Composable
 private fun LobbyScreen(link: PeerLink, title: String, icon: ImageVector, tint: Color, onCancel: () -> Unit) {
     val phase = link.phase
     val pulsing = phase == PeerLink.Phase.Advertising || phase == PeerLink.Phase.Browsing
+    var name by rememberSaveable { mutableStateOf(Prefs.onlineName) }
+    var code by rememberSaveable { mutableStateOf("") }
     val transition = rememberInfiniteTransition(label = "pulse")
     val pulse by transition.animateFloat(
         initialValue = 1f, targetValue = 0.35f,
@@ -546,7 +705,11 @@ private fun LobbyScreen(link: PeerLink, title: String, icon: ImageVector, tint: 
                     verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
                 ) {
                     Icon(
-                        if (link.role == PeerLink.Role.HOST) Icons.Rounded.WifiTethering else Icons.Rounded.Search,
+                        when {
+                            link.online -> Icons.Rounded.Public
+                            link.role == PeerLink.Role.HOST -> Icons.Rounded.WifiTethering
+                            else -> Icons.Rounded.Search
+                        },
                         contentDescription = null, tint = tint,
                         modifier = Modifier.size(64.dp).alpha(if (pulsing) pulse else 1f),
                     )
@@ -561,6 +724,16 @@ private fun LobbyScreen(link: PeerLink, title: String, icon: ImageVector, tint: 
                             textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp).widthIn(max = 560.dp),
                         )
                     }
+                    if (link.online && phase == PeerLink.Phase.Idle) {
+                        OnlineForm(link, tint, name, { name = it }, code, { code = it })
+                    }
+                    val room = link.roomCode
+                    if (link.online && phase == PeerLink.Phase.Advertising && room != null) {
+                        RoomCode(room, title, tint)
+                        if (link.offline) {
+                            Text("Verbindung unterbrochen, verbinde neu …", fontSize = 15.sp, color = Theme.wrong, textAlign = TextAlign.Center)
+                        }
+                    }
                     if (link.role == PeerLink.Role.GUEST && phase == PeerLink.Phase.Browsing && link.hosts.isNotEmpty()) {
                         Column(
                             Modifier.padding(horizontal = 24.dp).widthIn(max = 480.dp).fillMaxWidth(),
@@ -571,7 +744,7 @@ private fun LobbyScreen(link: PeerLink, title: String, icon: ImageVector, tint: 
                     }
                     if (phase is PeerLink.Phase.Failed) {
                         Button(
-                            onClick = { link.start() },
+                            onClick = { link.start() },   // online: zurück zur Eingabe
                             colors = ButtonDefaults.buttonColors(containerColor = tint, contentColor = Color.White),
                         ) { Text("Nochmal versuchen", fontWeight = FontWeight.SemiBold) }
                     }
@@ -582,6 +755,90 @@ private fun LobbyScreen(link: PeerLink, title: String, icon: ImageVector, tint: 
                 colors = ButtonDefaults.buttonColors(containerColor = tint.copy(alpha = 0.15f), contentColor = tint),
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 24.dp),
             ) { Text("Abbrechen", fontWeight = FontWeight.Medium) }
+        }
+    }
+}
+
+/** Online: Name (und beim Gast der Code) eingeben. */
+@Composable
+private fun OnlineForm(
+    link: PeerLink, tint: Color,
+    name: String, onName: (String) -> Unit,
+    code: String, onCode: (String) -> Unit,
+) {
+    val host = link.role == PeerLink.Role.HOST
+    val keyboard = LocalSoftwareKeyboardController.current
+    val ready = host || code.length == 6
+    val go = {
+        if (ready) {
+            keyboard?.hide()
+            Prefs.onlineName = name
+            if (host) link.hostOnline(name) else link.joinOnline(name, code)
+        }
+    }
+    Column(
+        Modifier.padding(horizontal = 24.dp).widthIn(max = 420.dp).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { onName(it.replace("\n", "").take(HubSession.MAX_NAME)) },
+            label = { Text("Dein Name") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                imeAction = if (host) ImeAction.Go else ImeAction.Next,
+            ),
+            keyboardActions = KeyboardActions(onGo = { go() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (!host) {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { v -> onCode(v.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(6)) },
+                label = { Text("Code (6 Zeichen)") },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 24.sp, fontFamily = FontFamily.Monospace, letterSpacing = 4.sp),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(onGo = { go() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Button(
+            onClick = go,
+            enabled = ready,
+            colors = ButtonDefaults.buttonColors(containerColor = tint, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        ) { Text(if (host) "Spiel eröffnen" else "Beitreten", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+/** Online beim Gastgeber: der Code gross, mit Knopf zum Teilen. */
+@Composable
+private fun RoomCode(code: String, title: String, tint: Color) {
+    val context = LocalContext.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SelectionContainer {
+            Text(
+                code, fontSize = 48.sp, lineHeight = 56.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace,
+                letterSpacing = 6.sp, color = tint, maxLines = 1, softWrap = false,
+            )
+        }
+        Button(
+            onClick = {
+                val text = "Spiel mit mir in der Spielebox ($title). Wähle «Online beitreten» und gib den Code $code ein."
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                runCatching { context.startActivity(Intent.createChooser(send, "Code teilen")) }
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = tint, contentColor = Color.White),
+        ) {
+            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(8.dp))
+            Text("Code teilen", fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -609,17 +866,34 @@ private fun HostRow(host: PeerLink.Host, icon: ImageVector, tint: Color, onClick
 }
 
 private fun headline(link: PeerLink): String = when (val p = link.phase) {
-    PeerLink.Phase.Idle, PeerLink.Phase.Advertising -> "Warte auf Mitspieler …"
+    PeerLink.Phase.Idle -> when {
+        !link.online -> "Warte auf Mitspieler …"
+        link.role == PeerLink.Role.HOST -> "Online eröffnen"
+        else -> "Online beitreten"
+    }
+    PeerLink.Phase.Advertising -> "Warte auf Mitspieler …"
     PeerLink.Phase.Browsing -> if (link.hosts.isEmpty()) "Suche Spiele in der Nähe …" else "Spiel auswählen"
-    PeerLink.Phase.Connecting -> "Verbinde …"
+    PeerLink.Phase.Connecting -> if (link.online) "Verbinde mit dem Spielserver …" else "Verbinde …"
     PeerLink.Phase.Connected -> "Verbunden"
     is PeerLink.Phase.Failed -> p.message
 }
 
-private fun detail(link: PeerLink, title: String): String = when (link.phase) {
+private fun detail(link: PeerLink, title: String): String = if (link.online) onlineDetail(link) else when (link.phase) {
     PeerLink.Phase.Idle, PeerLink.Phase.Advertising ->
         "Dein Gerät heisst «${link.myName}». Der Mitspieler wählt «Beitreten» und tippt auf deinen Namen. " +
             "Beide Geräte müssen im selben WLAN sein, Internet braucht es nicht."
     PeerLink.Phase.Browsing -> "Der Mitspieler muss «$title eröffnen» gewählt haben und im selben WLAN sein."
+    else -> ""
+}
+
+private fun onlineDetail(link: PeerLink): String = when (link.phase) {
+    PeerLink.Phase.Idle ->
+        if (link.role == PeerLink.Role.HOST) {
+            "Du bekommst einen Code, den du deinem Mitspieler weitergibst. Gespielt wird übers Internet, auch zwischen iPhone und Android."
+        } else {
+            "Gib den Code ein, den du vom Gastgeber bekommen hast. Gespielt wird übers Internet, auch zwischen iPhone und Android."
+        }
+    PeerLink.Phase.Advertising ->
+        "Der Mitspieler wählt beim selben Spiel «Online beitreten» und gibt diesen Code ein. Das geht auf iPhone und Android."
     else -> ""
 }

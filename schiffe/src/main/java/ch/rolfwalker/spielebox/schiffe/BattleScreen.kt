@@ -108,8 +108,10 @@ private val gridBorder = Color(0.05f, 0.25f, 0.5f)
 /** «Schiffe versenken» über zwei Geräte: zuerst das Wartezimmer, dann das Spiel. */
 @Composable
 fun BattleLinkScreen(link: PeerLink, onClose: () -> Unit) {
+    // Einmal anlegen: Ein neues Objekt würde bei jeder Neuzeichnung ein neues Spiel beginnen.
+    val mode = remember(link) { BattleModel.Mode.Link(link) }
     LinkLobby(link = link, title = "Schiffe versenken", icon = GameKind.SCHIFFE.icon, tint = Theme.schiffe, onCancel = { link.stop(); onClose() }) {
-        BattleScreen(mode = BattleModel.Mode.Link(link), onClose = onClose)
+        BattleScreen(mode = mode, onClose = onClose)
     }
 }
 

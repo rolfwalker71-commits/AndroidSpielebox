@@ -28,6 +28,11 @@ object Prefs {
     fun int(key: String, default: Int): Int = if (ready) prefs.getInt(key, default) else default
     fun setInt(key: String, value: Int) { if (ready) prefs.edit().putInt(key, value).apply() }
 
+    /** Name beim Spiel übers Internet (Schlüssel wie in iOS), leer = noch keiner. */
+    var onlineName: String
+        get() = string("onlineName").orEmpty()
+        set(v) = setString("onlineName", v.trim().take(HubSession.MAX_NAME))
+
     /** Schalter «Ton» (Schlüssel wie in iOS). */
     var sounds: Boolean
         get() = bool("sounds", true)

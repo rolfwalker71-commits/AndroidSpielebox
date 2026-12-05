@@ -4,18 +4,32 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// Spielserver für das Spiel übers Internet; für Tests z. B. -PhubUrl=ws://10.0.2.2:5467/ws (nur Debug erlaubt ws://).
+val hubUrl = providers.gradleProperty("hubUrl").getOrElse("wss://gamehub.rolfwalker.ch/ws")
+
 android {
     namespace = "ch.rolfwalker.spielebox.core"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
-    defaultConfig { minSdk = 26 }
+    defaultConfig {
+        minSdk = 26
+        buildConfigField("String", "HUB_URL", "\"$hubUrl\"")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     testOptions { unitTests.isReturnDefaultValues = true }
+}
+
+// Test mit echtem Hub nur, wenn HUB_TEST_URL gesetzt ist; ein anderer Wert führt die Tests neu aus.
+tasks.withType<Test>().configureEach {
+    inputs.property("hubTestUrl", providers.environmentVariable("HUB_TEST_URL").getOrElse(""))
 }
 
 dependencies {
@@ -32,5 +46,6 @@ dependencies {
     api("androidx.compose.material:material-icons-extended")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
     testImplementation("junit:junit:4.13.2")
 }

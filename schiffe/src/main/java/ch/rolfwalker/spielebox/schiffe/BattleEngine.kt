@@ -6,10 +6,7 @@ import ch.rolfwalker.spielebox.core.nextBool
 import ch.rolfwalker.spielebox.core.nextDouble
 import ch.rolfwalker.spielebox.core.nextInt
 import ch.rolfwalker.spielebox.core.randomElement
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonClassDiscriminator
 
 /** Die Flotte: fünf Schiffe auf einem 10 × 10-Feld. */
 object Fleet {
@@ -50,17 +47,11 @@ data class PlacedShip(
         }
 }
 
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-@JsonClassDiscriminator("outcome")
 sealed class ShotOutcome {
-    @Serializable @SerialName("miss")
     data object Miss : ShotOutcome()
 
-    @Serializable @SerialName("hit")
     data object Hit : ShotOutcome()
 
-    @Serializable @SerialName("sunk")
     data class Sunk(val type: Int, val cells: List<Int>) : ShotOutcome()
 }
 

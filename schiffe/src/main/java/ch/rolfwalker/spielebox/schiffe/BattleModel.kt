@@ -10,41 +10,109 @@ import ch.rolfwalker.spielebox.core.PeerLink
 import ch.rolfwalker.spielebox.core.Prefs
 import ch.rolfwalker.spielebox.core.SoundEffect
 import ch.rolfwalker.spielebox.core.SoundFX
-import ch.rolfwalker.spielebox.core.Store
 import ch.rolfwalker.spielebox.core.Theme
+import ch.rolfwalker.spielebox.core.array
+import ch.rolfwalker.spielebox.core.bool
+import ch.rolfwalker.spielebox.core.int
+import ch.rolfwalker.spielebox.core.intList
+import ch.rolfwalker.spielebox.core.parseWire
+import ch.rolfwalker.spielebox.core.str
+import ch.rolfwalker.spielebox.core.wireMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonClassDiscriminator
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import java.util.concurrent.atomic.AtomicLong
 
-/** Nachrichten zwischen zwei Geräten (JSON). */
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-@JsonClassDiscriminator("msg")
+/** Nachrichten zwischen zwei Geräten (Format siehe docs/ONLINE.md). */
 sealed class BattleMessage {
-    @Serializable @SerialName("ready")
     data class Ready(val extraTurn: Boolean) : BattleMessage()
-
-    @Serializable @SerialName("shot")
     data class Shot(val cell: Int) : BattleMessage()
-
-    @Serializable @SerialName("result")
     data class Result(val cell: Int, val outcome: ShotOutcome, val lost: Boolean) : BattleMessage()
-
-    @Serializable @SerialName("fleet")
     data class FleetShips(val ships: List<PlacedShip>) : BattleMessage()
-
-    @Serializable @SerialName("rematch")
     data object Rematch : BattleMessage()
-
-    @Serializable @SerialName("leave")
     data object Leave : BattleMessage()
+
+    fun encode(): JsonObject = when (this) {
+        is Ready -> wireMessage("ready") { put("extraTurn", extraTurn) }
+        is Shot -> wireMessage("shot") { put("cell", cell) }
+        is Result -> wireMessage("result") {
+            put("cell", cell)
+            put(
+                "outcome",
+                when (outcome) {
+                    ShotOutcome.Miss -> "miss"
+                    ShotOutcome.Hit -> "hit"
+                    is ShotOutcome.Sunk -> "sunk"
+                },
+            )
+            put("lost", lost)
+            if (outcome is ShotOutcome.Sunk) {
+                put("type", outcome.type)
+                putJsonArray("cells") { for (c in outcome.cells) add(c) }
+            }
+        }
+        is FleetShips -> wireMessage("fleet") {
+            putJsonArray("ships") {
+                for (s in ships) addJsonObject { put("type", s.type); put("cell", s.cell); put("horizontal", s.horizontal) }
+            }
+        }
+        Rematch -> wireMessage("rematch")
+        Leave -> wireMessage("leave")
+    }
+
+    companion object {
+        /** null bei unbekannten oder ungültigen Nachrichten. */
+        fun decode(text: String): BattleMessage? {
+            val o = parseWire(text) ?: return null
+            return when (o.str("m")) {
+                "ready" -> o.bool("extraTurn")?.let { Ready(it) }
+                "shot" -> cell(o)?.let { Shot(it) }
+                "result" -> result(o)
+                "fleet" -> fleet(o)
+                "rematch" -> Rematch
+                "leave" -> Leave
+                else -> null
+            }
+        }
+
+        private fun cell(o: JsonObject): Int? = o.int("cell")?.takeIf { it in 0 until 100 }
+
+        private fun result(o: JsonObject): Result? {
+            val cell = cell(o) ?: return null
+            val lost = o.bool("lost") ?: return null
+            val outcome = when (o.str("outcome")) {
+                "miss" -> ShotOutcome.Miss
+                "hit" -> ShotOutcome.Hit
+                "sunk" -> {
+                    val type = o.int("type")?.takeIf { it in Fleet.specs.indices } ?: return null
+                    val cells = o.intList("cells")?.takeIf { list -> list.all { it in 0 until 100 } } ?: return null
+                    ShotOutcome.Sunk(type, cells)
+                }
+                else -> return null
+            }
+            return Result(cell, outcome, lost)
+        }
+
+        private fun fleet(o: JsonObject): FleetShips? {
+            val ships = o.array("ships")?.map { e ->
+                val s = e as? JsonObject ?: return null
+                val ship = PlacedShip(
+                    s.int("type")?.takeIf { it in Fleet.specs.indices } ?: return null,
+                    cell(s) ?: return null,
+                    s.bool("horizontal") ?: return null,
+                )
+                ship.takeIf { it.fits } ?: return null
+            } ?: return null
+            return FleetShips(ships)
+        }
+    }
 }
 
 private val ids = AtomicLong(0)
@@ -140,9 +208,7 @@ class BattleModel(
 
     init {
         if (mode is Mode.Link) {
-            mode.link.onData = { text ->
-                runCatching { Store.json.decodeFromString(BattleMessage.serializer(), text) }.getOrNull()?.let { receive(it) }
-            }
+            mode.link.onData = { text -> BattleMessage.decode(text)?.let { receive(it) } }
             mode.link.onLost = { opponentLeft = true }
         }
     }
@@ -154,7 +220,11 @@ class BattleModel(
         }
 
     private fun send(m: BattleMessage) {
-        if (mode is Mode.Link) mode.link.send(m, BattleMessage.serializer())
+        if (mode is Mode.Link) mode.link.send(m.encode())
+    }
+
+    private fun publish(status: String) {
+        if (mode is Mode.Link) mode.link.publish(status)
     }
 
     // MARK: Flotte aufstellen
@@ -357,6 +427,7 @@ class BattleModel(
         if (lost) {
             wins = listOf(wins[0] + 1, wins[1])
             phase = Phase.Over(won = true)
+            publish("finished")
             message = "Alle Schiffe versenkt – du hast gewonnen!"
             later(1100) { sound(SoundEffect.WIN) }
             return
@@ -417,6 +488,7 @@ class BattleModel(
                 if (lost) {
                     wins = listOf(wins[0], wins[1] + 1)
                     phase = Phase.Over(won = false)
+                    publish("finished")
                     message = "$opponentName hat alle deine Schiffe versenkt."
                     later(1100) { sound(SoundEffect.LOSE) }
                     send(BattleMessage.FleetShips(s.ships))
@@ -449,6 +521,7 @@ class BattleModel(
     private fun newRound() {
         aiJob?.cancel()
         round += 1
+        publish("playing")
         side = BattleSide()
         shots = IntArray(100)
         sunkEnemy = emptyMap()

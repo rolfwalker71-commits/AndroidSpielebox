@@ -172,7 +172,7 @@ private fun RulesSection(head: String, items: List<String>, numbered: Boolean, t
     }
 }
 
-/** Anleitungen aller Spiele (Texte aus der iOS-App, für Android angepasst: Spiel zu zweit im selben WLAN). */
+/** Anleitungen aller Spiele (Texte aus der iOS-App, für Android angepasst: Spiel zu zweit im selben WLAN oder übers Internet). */
 object Rules {
     fun page(kind: RulesKind): RulesPage = when (kind) {
         RulesKind.SUDOKU -> RulesPage(
@@ -296,6 +296,7 @@ object Rules {
                 "Beginne mit den Randteilen: Sie haben eine gerade Kante und rahmen das Bild ein.",
                 "Punkte: 100 je Teil plus Zeitbonus, Abzug für Tipps. Die Besten stehen in der Bestenliste.",
                 "Mit «Mit Freund spielen» lösen zwei Geräte im selben WLAN dasselbe Puzzle im Wettlauf, ohne Internet.",
+                "Übers Internet geht der Wettlauf auch, sogar zwischen iPhone und Android: Der eine wählt «Online eröffnen» und gibt den 6-stelligen Code weiter, der andere wählt «Online beitreten».",
                 "Das Tagespuzzle ist für alle am selben Tag gleich.",
             ),
         )
@@ -310,6 +311,7 @@ object Rules {
                 "Tippe auf eine Spalte, um dort eine Scheibe einzuwerfen.",
                 "Gegen das Gerät wählst du die Stufe Leicht, Mittel oder Schwer.",
                 "«Ein Gerät»: ihr spielt abwechselnd auf demselben Gerät. «Eröffnen» und «Beitreten»: ihr spielt auf zwei Geräten, beide im selben WLAN, ohne Internet.",
+                "«Online eröffnen» und «Online beitreten»: ihr spielt übers Internet, auch zwischen iPhone und Android. Wer eröffnet, gibt den 6-stelligen Code weiter.",
                 "Nach jeder Runde startet «Nochmal spielen». Es beginnt abwechselnd Rot und Gelb.",
                 "Im Menü schaltest du den Ton ab.",
             ),
@@ -329,13 +331,14 @@ object Rules {
             ),
             controls = listOf(
                 "Gegen das Gerät wählst du die Stufe, zu zweit eröffnet einer das Spiel und der andere tritt bei (beide Geräte im selben WLAN, ohne Internet).",
+                "«Online eröffnen» und «Online beitreten»: ihr spielt übers Internet, auch zwischen iPhone und Android. Wer eröffnet, gibt den 6-stelligen Code weiter.",
                 "Im Menü schaltest du den Ton ab und bestimmst, ob du nach einem Treffer nochmals schiessen darfst.",
                 "Das grosse Feld oben gehört dem Gegner: Tippe dort ein Feld an, um zu schiessen. Das kleine Feld unten ist deine Flotte.",
             ),
             tips = listOf(
                 "Hast du ein Schiff getroffen, probiere die vier Nachbarfelder.",
                 "Schiffe dürfen nebeneinander liegen. Ein versenktes Schiff zeigt dir, wo Wasser sein muss.",
-                "Gegen das Gerät kannst du allein üben, zu zweit brauchst du keine Internetverbindung.",
+                "Gegen das Gerät kannst du allein üben. Zu zweit im selben WLAN braucht ihr keine Internetverbindung.",
             ),
         )
     }

@@ -97,8 +97,10 @@ private val easeOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 /** «Vier gewinnt» über zwei Geräte: zuerst das Wartezimmer, dann das Spiel. */
 @Composable
 fun Connect4LinkScreen(link: PeerLink, onClose: () -> Unit) {
+    // Einmal anlegen: Ein neues Objekt würde bei jeder Neuzeichnung ein neues Spiel beginnen.
+    val mode = remember(link) { Connect4Model.Mode.Link(link) }
     LinkLobby(link = link, title = "Vier gewinnt", icon = GameKind.VIER.icon, tint = Theme.vier, onCancel = { link.stop(); onClose() }) {
-        Connect4Screen(mode = Connect4Model.Mode.Link(link), onClose = onClose)
+        Connect4Screen(mode = mode, onClose = onClose)
     }
 }
 

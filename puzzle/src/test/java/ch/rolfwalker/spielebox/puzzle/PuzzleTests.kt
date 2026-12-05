@@ -82,25 +82,79 @@ class PuzzleEngineTests {
     @Test
     fun testLiveMessagesRoundTrip() {
         val msgs = listOf(
-            LiveMessage.Setup(PuzzleLayout.make(3, 4, 5uL), 12, "Meer"),
-            LiveMessage.Image("AAEC"),
+            LiveMessage.Setup(PuzzleLayout.make(3, 4, ULong.MAX_VALUE - 5uL), 12, "Meer"),
+            LiveMessage.Image(0, 1, "AAEC"),
             LiveMessage.Ready, LiveMessage.Go, LiveMessage.Placed(4, 2), LiveMessage.Drag(3, 0.4, 0.7), LiveMessage.Drag(null, 0.0, 0.0),
             LiveMessage.Finished(61.5, 1234), LiveMessage.Leave,
         )
-        for (m in msgs) {
-            val text = Store.json.encodeToString(LiveMessage.serializer(), m)
-            assertEquals(m, LiveMessage.decode(text))
-        }
-        val text = Store.json.encodeToString(LiveMessage.serializer(), LiveMessage.Setup(PuzzleLayout.make(3, 4, 5uL), 12, "Meer"))
-        val back = LiveMessage.decode(text) as LiveMessage.Setup
-        assertEquals(PuzzleLayout.make(3, 4, 5uL), back.layout)
-        assertEquals(12, back.pieces)
-        assertEquals("Meer", back.motif)
+        for (m in msgs) assertEquals(m, LiveMessage.decode(m.encode().toString()))
         assertNull(LiveMessage.decode("kein json"))
-        // Startwerte über Long.MAX_VALUE überleben die Speicherung
-        val big = PuzzleLayout.make(3, 4, ULong.MAX_VALUE - 5uL)
-        val t = Store.json.encodeToString(PuzzleLayout.serializer(), big)
-        assertEquals(big, Store.json.decodeFromString(PuzzleLayout.serializer(), t))
+    }
+
+    /** Beispiele wörtlich aus docs/ONLINE.md (gleich wie in der iOS-App). */
+    @Test
+    fun testMessageFormatMatchesContract() {
+        val setup = """{"m":"setup","layout":{"rows":2,"cols":2,"seed":"13588389937348115630","hEdges":[1,-1],"vEdges":[1,-1]},"pieces":48,"motif":"…"}"""
+        val examples = listOf(
+            setup to LiveMessage.Setup(PuzzleLayout(2, 2, 13588389937348115630uL, listOf(1, -1), listOf(1, -1)), 48, "…"),
+            """{"m":"image","i":0,"n":5,"data":"QUJD"}""" to LiveMessage.Image(0, 5, "QUJD"),
+            """{"m":"ready"}""" to LiveMessage.Ready,
+            """{"m":"go"}""" to LiveMessage.Go,
+            """{"m":"placed","index":5,"count":12}""" to LiveMessage.Placed(5, 12),
+            """{"m":"drag","piece":5,"x":120.5,"y":80.0}""" to LiveMessage.Drag(5, 120.5, 80.0),
+            """{"m":"drag","piece":null,"x":0.0,"y":0.0}""" to LiveMessage.Drag(null, 0.0, 0.0),
+            """{"m":"finished","time":83.2,"score":4650}""" to LiveMessage.Finished(83.2, 4650),
+            """{"m":"leave"}""" to LiveMessage.Leave,
+        )
+        for ((text, message) in examples) {
+            assertEquals(message, LiveMessage.decode(text))
+            assertEquals(text, message.encode().toString())
+        }
+        // Der Hub schreibt ganze Zahlen ohne Nachkommastelle zurück; «piece» darf beim Loslassen fehlen.
+        assertEquals(LiveMessage.Drag(5, 120.0, 80.0), LiveMessage.decode("""{"m":"drag","piece":5,"x":120,"y":80,"neu":1}"""))
+        assertEquals(LiveMessage.Drag(null, 0.0, 0.0), LiveMessage.decode("""{"m":"drag"}"""))
+        assertEquals(LiveMessage.Finished(83.0, 1), LiveMessage.decode("""{"m":"finished","time":83,"score":1}"""))
+        // Der Startwert muss eine Zeichenkette sein, die Kantenlisten müssen zum Raster passen.
+        assertNull(LiveMessage.decode(setup.replace("\"13588389937348115630\"", "13588389937348115630")))
+        assertNull(LiveMessage.decode(setup.replace("\"hEdges\":[1,-1]", "\"hEdges\":[1]")))
+        assertNull(LiveMessage.decode("""{"m":"image","i":5,"n":5,"data":""}"""))
+        assertNull(LiveMessage.decode("""{"m":"chat"}"""))
+    }
+
+    /** Spielstände von Version 0.1.0 (Startwert als JSON-Zahl) bleiben lesbar; nur das Netzformat ist neu. */
+    @Test
+    fun testSavedLayoutFormatUnchanged() {
+        val layout = PuzzleLayout(2, 2, ULong.MAX_VALUE - 5uL, listOf(1, -1), listOf(1, -1))
+        val text = """{"rows":2,"cols":2,"seed":18446744073709551610,"hEdges":[1,-1],"vEdges":[1,-1]}"""
+        assertEquals(layout, Store.json.decodeFromString(PuzzleLayout.serializer(), text))
+        assertEquals(text, Store.json.encodeToString(PuzzleLayout.serializer(), layout))
+    }
+
+    @Test
+    fun testImageChunks() {
+        val jpeg = ByteArray(200_000) { (it * 31 % 251).toByte() }
+        val parts = LiveMessage.images(jpeg)
+        assertEquals(5, parts.size)
+        assertTrue(parts.all { it.data.length <= 60_000 && it.n == 5 })
+        assertEquals(listOf(0, 1, 2, 3, 4), parts.map { it.i })
+        assertTrue(java.util.Base64.getDecoder().decode(parts.joinToString("") { it.data }).contentEquals(jpeg))
+        // Der Gast setzt die Stücke zusammen und meldet erst dann «ready».
+        val link = PeerLink(PeerLink.Role.GUEST, "puzzle")
+        val sent = ArrayList<String>()
+        link.testSend = { sent += it }
+        var received: ByteArray? = null
+        val guest = PuzzleLive(link, null, null) { setup, data ->
+            received = data
+            PuzzleSession(800, 533, data, setup.pieces, setup.motif, layout = setup.layout)
+        }
+        guest.handle(LiveMessage.Setup(PuzzleLayout.make(3, 4, 5uL), 12, "Meer"))
+        for (p in parts.dropLast(1)) guest.handleText(p.encode().toString())
+        assertNull(guest.session)
+        assertTrue(sent.isEmpty())
+        guest.handleText(parts.last().encode().toString())
+        assertNotNull(guest.session)
+        assertTrue(received!!.contentEquals(jpeg))
+        assertEquals(listOf("""{"m":"ready"}"""), sent)
     }
 
     @Test

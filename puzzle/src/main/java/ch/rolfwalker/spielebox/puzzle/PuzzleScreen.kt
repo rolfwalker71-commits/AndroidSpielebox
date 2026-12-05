@@ -53,10 +53,10 @@ sealed class PuzzleRequest {
      * `PuzzleSaves.load(store) != null && !PuzzleSaves.isDaily(store, dayKey)`).
      */
     class Daily(val dayKey: String) : PuzzleRequest()
-    /** Wettlauf: dieses Gerät ist Gastgeber mit dem gewählten Puzzle. */
-    class RaceHost(val start: PuzzleStart) : PuzzleRequest()
-    /** Wettlauf: dieses Gerät tritt einem Spiel in der Nähe bei. */
-    data object RaceGuest : PuzzleRequest()
+    /** Wettlauf: dieses Gerät ist Gastgeber mit dem gewählten Puzzle ([online]: übers Internet mit Code). */
+    class RaceHost(val start: PuzzleStart, val online: Boolean = false) : PuzzleRequest()
+    /** Wettlauf: dieses Gerät tritt einem Spiel in der Nähe bei, [online] einem Spiel mit Code. */
+    class RaceGuest(val online: Boolean = false) : PuzzleRequest()
 }
 
 /** Gespeichertes Puzzle laden. `null`, wenn kein oder ein beschädigter Stand vorliegt. Im Hintergrund aufrufen. */
@@ -88,8 +88,8 @@ fun startDailyPuzzle(context: Context, store: Store, dayKey: String): PuzzleStar
 @Composable
 fun PuzzleScreen(request: PuzzleRequest, onClose: () -> Unit, onLoadFailed: () -> Unit = onClose) {
     when (request) {
-        is PuzzleRequest.RaceHost -> PuzzleRaceScreen(request.start, onClose)
-        PuzzleRequest.RaceGuest -> PuzzleRaceScreen(null, onClose)
+        is PuzzleRequest.RaceHost -> PuzzleRaceScreen(request.start, request.online, onClose)
+        is PuzzleRequest.RaceGuest -> PuzzleRaceScreen(null, request.online, onClose)
         else -> {
             val store = LocalStore.current
             val context = LocalContext.current
@@ -150,11 +150,14 @@ private fun PuzzleHost(initial: PuzzleStart, onClose: () -> Unit) {
     }
 }
 
-/** Wettlauf zu zweit über [PeerLink] (lokales WLAN): Lobby, Bildübertragung, Countdown, Spiel. */
+/** Wettlauf zu zweit über [PeerLink] (lokales WLAN oder Internet): Lobby, Bildübertragung, Countdown, Spiel. */
 @Composable
-private fun PuzzleRaceScreen(hostStart: PuzzleStart?, onClose: () -> Unit) {
+private fun PuzzleRaceScreen(hostStart: PuzzleStart?, online: Boolean, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val link = remember { PeerLink(if (hostStart != null) PeerLink.Role.HOST else PeerLink.Role.GUEST, "puzzle") }
+    val link = remember {
+        val role = if (hostStart != null) PeerLink.Role.HOST else PeerLink.Role.GUEST
+        PeerLink(role, "puzzle", online = online)
+    }
     val live = remember { PuzzleLive(link, hostStart?.session, scope) }
     DisposableEffect(Unit) { onDispose { live.stop() } }
     val cancel = { live.leave(); onClose() }

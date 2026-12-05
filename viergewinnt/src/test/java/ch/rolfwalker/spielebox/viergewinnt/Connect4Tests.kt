@@ -77,6 +77,26 @@ class Connect4Tests {
     }
 }
 
+class Connect4MessageTests {
+    /** Beispiele wörtlich aus docs/ONLINE.md (gleich wie in der iOS-App). */
+    @Test
+    fun messageFormatMatchesContract() {
+        val examples = listOf(
+            """{"m":"move","col":3}""" to Connect4Message.Move(3),
+            """{"m":"rematch"}""" to Connect4Message.Rematch,
+            """{"m":"leave"}""" to Connect4Message.Leave,
+        )
+        for ((text, message) in examples) {
+            assertEquals(message, Connect4Message.decode(text))
+            assertEquals(text, message.encode().toString())
+        }
+        assertEquals(Connect4Message.Move(0), Connect4Message.decode("""{"m":"move","col":0,"extra":true}"""))
+        for (bad in listOf("""{"m":"chat"}""", """{"type":"move","col":1}""", """{"m":"move","col":7}""", """{"m":"move","col":"1"}""", "x")) {
+            assertNull(bad, Connect4Message.decode(bad))
+        }
+    }
+}
+
 class Connect4LinkedTests {
     private fun pair(): Pair<PeerLink, PeerLink> {
         val h = PeerLink(PeerLink.Role.HOST, "t")

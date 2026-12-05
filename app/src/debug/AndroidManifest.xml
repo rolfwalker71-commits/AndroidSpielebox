@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Nur Debug: unverschlüsseltes ws:// für einen Testserver, z. B. -PhubUrl=ws://10.0.2.2:5467/ws. -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

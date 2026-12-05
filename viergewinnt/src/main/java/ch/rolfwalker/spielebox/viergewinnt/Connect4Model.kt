@@ -5,27 +5,43 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import ch.rolfwalker.spielebox.core.PeerLink
-import ch.rolfwalker.spielebox.core.Store
+import ch.rolfwalker.spielebox.core.int
+import ch.rolfwalker.spielebox.core.parseWire
+import ch.rolfwalker.spielebox.core.str
+import ch.rolfwalker.spielebox.core.wireMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
 
-/** Nachrichten zwischen zwei Geräten (JSON). */
-@Serializable
+/** Nachrichten zwischen zwei Geräten (Format siehe docs/ONLINE.md). */
 sealed class Connect4Message {
-    @Serializable @SerialName("move")
     data class Move(val col: Int) : Connect4Message()
-
-    @Serializable @SerialName("rematch")
     data object Rematch : Connect4Message()
-
-    @Serializable @SerialName("leave")
     data object Leave : Connect4Message()
+
+    fun encode(): JsonObject = when (this) {
+        is Move -> wireMessage("move") { put("col", col) }
+        Rematch -> wireMessage("rematch")
+        Leave -> wireMessage("leave")
+    }
+
+    companion object {
+        /** null bei unbekannten oder ungültigen Nachrichten. */
+        fun decode(text: String): Connect4Message? {
+            val o = parseWire(text) ?: return null
+            return when (o.str("m")) {
+                "move" -> o.int("col")?.takeIf { it in 0 until 7 }?.let { Move(it) }
+                "rematch" -> Rematch
+                "leave" -> Leave
+                else -> null
+            }
+        }
+    }
 }
 
 /**
@@ -64,9 +80,7 @@ class Connect4Model(val mode: Mode, private val scope: CoroutineScope) {
 
     init {
         if (mode is Mode.Link) {
-            mode.link.onData = { text ->
-                runCatching { Store.json.decodeFromString(Connect4Message.serializer(), text) }.getOrNull()?.let { receive(it) }
-            }
+            mode.link.onData = { text -> Connect4Message.decode(text)?.let { receive(it) } }
             mode.link.onLost = { opponentLeft = true }
         }
     }
@@ -98,7 +112,7 @@ class Connect4Model(val mode: Mode, private val scope: CoroutineScope) {
         b.play(col)
         board = b
         discs = discs + Disc(discs.size, row * 7 + col, who)
-        if (mine && mode is Mode.Link) mode.link.send(Connect4Message.Move(col), Connect4Message.serializer())
+        if (mine && mode is Mode.Link) mode.link.send(Connect4Message.Move(col).encode())
         if (b.isOver) { recordResult(); return }
         if (mode is Mode.Ai && b.turn == 2) think(mode.level)
     }
@@ -123,6 +137,7 @@ class Connect4Model(val mode: Mode, private val scope: CoroutineScope) {
             else -> w[2] += 1
         }
         wins = w
+        if (mode is Mode.Link) mode.link.publish("finished")
     }
 
     private fun receive(m: Connect4Message) {
@@ -142,7 +157,7 @@ class Connect4Model(val mode: Mode, private val scope: CoroutineScope) {
     fun rematch() {
         if (mode is Mode.Link) {
             iWantRematch = true
-            mode.link.send(Connect4Message.Rematch, Connect4Message.serializer())
+            mode.link.send(Connect4Message.Rematch.encode())
             if (opponentWantsRematch) newRound()
         } else {
             newRound()
@@ -153,6 +168,7 @@ class Connect4Model(val mode: Mode, private val scope: CoroutineScope) {
         aiJob?.cancel()
         thinking = false
         round += 1
+        if (mode is Mode.Link) mode.link.publish("playing")
         iWantRematch = false
         opponentWantsRematch = false
         startedAt = System.currentTimeMillis()
@@ -168,7 +184,7 @@ class Connect4Model(val mode: Mode, private val scope: CoroutineScope) {
         if (left) return
         left = true
         if (mode is Mode.Link) {
-            mode.link.send(Connect4Message.Leave, Connect4Message.serializer())
+            mode.link.send(Connect4Message.Leave.encode())
             mode.link.stop()
         }
     }

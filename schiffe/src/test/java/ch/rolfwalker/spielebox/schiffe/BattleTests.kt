@@ -1,7 +1,6 @@
 package ch.rolfwalker.spielebox.schiffe
 
 import ch.rolfwalker.spielebox.core.PeerLink
-import ch.rolfwalker.spielebox.core.Store
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
@@ -91,9 +90,31 @@ class BattleTests {
             BattleMessage.Result(7, ShotOutcome.Miss, lost = false),
             BattleMessage.FleetShips(BattleSide.random()), BattleMessage.Rematch, BattleMessage.Leave,
         )
-        for (m in msgs) {
-            val text = Store.json.encodeToString(BattleMessage.serializer(), m)
-            assertEquals(m, Store.json.decodeFromString(BattleMessage.serializer(), text))
+        for (m in msgs) assertEquals(m, BattleMessage.decode(m.encode().toString()))
+    }
+
+    /** Beispiele wörtlich aus docs/ONLINE.md (gleich wie in der iOS-App). */
+    @Test
+    fun messageFormatMatchesContract() {
+        val examples = listOf(
+            """{"m":"ready","extraTurn":true}""" to BattleMessage.Ready(true),
+            """{"m":"shot","cell":42}""" to BattleMessage.Shot(42),
+            """{"m":"result","cell":42,"outcome":"miss","lost":false}""" to BattleMessage.Result(42, ShotOutcome.Miss, false),
+            """{"m":"result","cell":42,"outcome":"hit","lost":false}""" to BattleMessage.Result(42, ShotOutcome.Hit, false),
+            """{"m":"result","cell":42,"outcome":"sunk","lost":false,"type":2,"cells":[40,41,42]}""" to
+                BattleMessage.Result(42, ShotOutcome.Sunk(2, listOf(40, 41, 42)), false),
+            """{"m":"fleet","ships":[{"type":0,"cell":0,"horizontal":true}]}""" to BattleMessage.FleetShips(listOf(PlacedShip(0, 0, true))),
+            """{"m":"rematch"}""" to BattleMessage.Rematch,
+            """{"m":"leave"}""" to BattleMessage.Leave,
+        )
+        for ((text, message) in examples) {
+            assertEquals(message, BattleMessage.decode(text))
+            assertEquals(text, message.encode().toString())
+        }
+        // Unbekannte Felder werden ignoriert, unbekannte und ungültige Nachrichten verworfen.
+        assertEquals(BattleMessage.Shot(1), BattleMessage.decode("""{"neu":[1],"cell":1,"m":"shot"}"""))
+        for (bad in listOf("""{"m":"chat"}""", """{"msg":"shot","cell":1}""", """{"m":"shot","cell":100}""", """{"m":"shot"}""", "[1]", "x")) {
+            assertNull(bad, BattleMessage.decode(bad))
         }
     }
 }

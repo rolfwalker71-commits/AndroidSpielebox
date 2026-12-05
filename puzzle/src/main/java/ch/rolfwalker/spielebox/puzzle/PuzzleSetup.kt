@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -87,11 +89,17 @@ private fun difficultyHint(pieces: Int): String = when (pieces) {
 /**
  * Auswahl für ein neues Puzzle (Teilezahl, Hilfen, Tischfarbe, Motiv oder eigenes Foto).
  * «Puzzle starten» speichert das neue Puzzle und ruft `onStart(PuzzleRequest.New)` auf,
- * «Mit Freund spielen» ruft `onStart(PuzzleRequest.RaceHost)` auf (nur wenn `allowRace`).
+ * «Mit Freund spielen» ruft `onStart(PuzzleRequest.RaceHost)` auf (nur wenn `allowRace`), in der Nähe oder
+ * übers Internet. Mit `onlineOnly` (Startseite «Online eröffnen») gibt es nur den Knopf «Online eröffnen».
  * Danach `PuzzleScreen(request, onClose)` zeigen.
  */
 @Composable
-fun PuzzleSetupSheet(onStart: (PuzzleRequest) -> Unit, onDismiss: () -> Unit, allowRace: Boolean = true) {
+fun PuzzleSetupSheet(
+    onStart: (PuzzleRequest) -> Unit,
+    onDismiss: () -> Unit,
+    allowRace: Boolean = true,
+    onlineOnly: Boolean = false,
+) {
     val store = LocalStore.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -134,7 +142,7 @@ fun PuzzleSetupSheet(onStart: (PuzzleRequest) -> Unit, onDismiss: () -> Unit, al
         }
     }
 
-    fun launch(race: Boolean) {
+    fun launch(race: Boolean, online: Boolean = false) {
         if (busy) return
         busy = true
         scope.launch {
@@ -152,7 +160,7 @@ fun PuzzleSetupSheet(onStart: (PuzzleRequest) -> Unit, onDismiss: () -> Unit, al
             if (start == null) return@launch
             store.started(start.session.category)
             if (race) {
-                onStart(PuzzleRequest.RaceHost(start))
+                onStart(PuzzleRequest.RaceHost(start, online))
             } else {
                 PuzzleSaves.save(store, start.session.makeSave(), start.session.jpeg)
                 onStart(PuzzleRequest.New(start))
@@ -163,7 +171,7 @@ fun PuzzleSetupSheet(onStart: (PuzzleRequest) -> Unit, onDismiss: () -> Unit, al
     val canStart = !(motifID == "foto" && photo == null) && !busy
 
     PuzzleFullDialog(
-        title = "Neues Puzzle",
+        title = if (onlineOnly) "Puzzle online" else "Neues Puzzle",
         onDismiss = onDismiss,
         leading = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = Theme.puzzle) } },
         trailing = {
@@ -285,27 +293,35 @@ fun PuzzleSetupSheet(onStart: (PuzzleRequest) -> Unit, onDismiss: () -> Unit, al
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Button(
-                    onClick = { launch(false) }, enabled = canStart,
-                    colors = ButtonDefaults.buttonColors(containerColor = Theme.puzzle),
-                    modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().height(50.dp),
-                ) {
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                    else {
-                        Icon(Icons.Rounded.PlayArrow, null)
-                        Spacer(Modifier.size(6.dp))
-                        Text("Puzzle starten", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                if (allowRace) {
-                    OutlinedButton(
-                        onClick = { launch(true) }, enabled = canStart,
-                        border = BorderStroke(1.dp, Theme.puzzle.copy(alpha = 0.5f)),
+                if (onlineOnly) {
+                    Button(
+                        onClick = { launch(true, online = true) }, enabled = canStart,
+                        colors = ButtonDefaults.buttonColors(containerColor = Theme.puzzle),
                         modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().height(50.dp),
                     ) {
-                        Icon(Icons.Rounded.Groups, null, tint = Theme.puzzle)
-                        Spacer(Modifier.size(6.dp))
-                        Text("Mit Freund spielen (WLAN)", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Theme.puzzle)
+                        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                        else {
+                            Icon(Icons.Rounded.Public, null)
+                            Spacer(Modifier.size(6.dp))
+                            Text("Online eröffnen", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = { launch(false) }, enabled = canStart,
+                        colors = ButtonDefaults.buttonColors(containerColor = Theme.puzzle),
+                        modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().height(50.dp),
+                    ) {
+                        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                        else {
+                            Icon(Icons.Rounded.PlayArrow, null)
+                            Spacer(Modifier.size(6.dp))
+                            Text("Puzzle starten", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (allowRace) {
+                        RaceButton("Mit Freund spielen (WLAN)", Icons.Rounded.Groups, canStart) { launch(true) }
+                        RaceButton("Mit Freund spielen (Internet)", Icons.Rounded.Public, canStart) { launch(true, online = true) }
                     }
                 }
             }
@@ -324,6 +340,19 @@ fun PuzzleSetupSheet(onStart: (PuzzleRequest) -> Unit, onDismiss: () -> Unit, al
             },
             confirmButton = { TextButton(onClick = { photoUnavailable = false }) { Text("OK") } },
         )
+    }
+}
+
+@Composable
+private fun RaceButton(title: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick, enabled = enabled,
+        border = BorderStroke(1.dp, Theme.puzzle.copy(alpha = 0.5f)),
+        modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().height(50.dp),
+    ) {
+        Icon(icon, null, tint = Theme.puzzle)
+        Spacer(Modifier.size(6.dp))
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Theme.puzzle, maxLines = 1)
     }
 }
 
