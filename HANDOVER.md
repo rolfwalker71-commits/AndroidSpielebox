@@ -1,12 +1,12 @@
 # AndroidSpielebox – Übergabe
 
-Stand: 05.12.2026 09:55
+Stand: 05.12.2026 15:11
 
 ## Ziel
 Android-Fassung der iOS-App Spielebox (Repo `rolfwalker71-commits/Spielebox`), möglichst 1:1 portiert, für Android-Handys und -Tablets mit angepasstem Layout. Repo: https://github.com/rolfwalker71-commits/AndroidSpielebox (öffentlich), Branch `main`. Befehle und Architektur: `CLAUDE.md`.
 
-## Erledigter Stand (Version 0.1.0 / versionCode 2026120101)
-- **Neu am 05.12.2026: Online-Spiel über GameHub** (**auf `main`, noch nicht im Release; `Spielebox.apk` im Repo ist weiterhin 0.1.0**): Vier gewinnt, Schiffe versenken und Puzzle-Wettlauf mit Raumcode über `wss://gamehub.rolfwalker.ch/ws`, auch gegen iPhones. Vertrag: `docs/ONLINE.md`.
+## Erledigter Stand (Version 0.2.0 / versionCode 2026120501)
+- **Neu am 05.12.2026: Online-Spiel über GameHub** (**veröffentlicht als Release v0.2.0 am 05.12.2026**, APK und `icon.png` auf `main` und am Release; Update von 0.1.0 und Start im Emulator geprüft): Vier gewinnt, Schiffe versenken und Puzzle-Wettlauf mit Raumcode über `wss://gamehub.rolfwalker.ch/ws`, auch gegen iPhones. Vertrag: `docs/ONLINE.md`.
   - Geprüft: 106 Tests grün, `assembleRelease` baut; Emulator gegen iPhone-Simulator über einen **lokalen** GameHub (Debug-Build): alle drei Spiele, Netzunterbruch mit Wiederaufnahme.
   - **Nicht geprüft:** der echte Server, echte Geräte, Mobilfunk, Revanche.
   - Neues Nachrichtenformat auch im WLAN: **nicht kompatibel mit 0.1.0**, beide Geräte brauchen den neuen Stand.
@@ -32,10 +32,10 @@ Android-Fassung der iOS-App Spielebox (Repo `rolfwalker71-commits/Spielebox`), m
 1. APK auf Rolfs Handy und Tablet installieren und durchspielen, Rückmeldungen sammeln.
 2. Zwei Geräte im selben WLAN verbinden (Vier gewinnt, Schiffe, Puzzle-Wettlauf).
 3. Widgets auf dem Startbildschirm platzieren, Erinnerung einschalten und prüfen.
-4. Über den echten Server testen, dann neues Release: `sh scripts/release.sh <versionCode> <versionName>` baut, testet, committet und pusht die APK und erstellt das GitHub-Release `v<versionName>`.
+4. Ein Spiel über den echten Server testen. Nächstes Release: `sh scripts/release.sh <versionCode> <versionName>` baut, testet, committet und pusht die APK und erstellt das GitHub-Release `v<versionName>`.
 
 ## Entscheidungen
 - Kotlin + Jetpack Compose, ein Gradle-Modul je Spiel; keine Google Play Services, Fremdbibliotheken nur AndroidX/Glance/kotlinx und OkHttp (WebSocket für GameHub).
 - In der Nähe über lokales WLAN (NSD + TCP) statt Bluetooth/Nearby, damit keine Play Services nötig sind; übers Internet über den eigenen GameHub (05.12.2026).
 - Eigener Release-Schlüssel statt Debug-Schlüssel, damit Updates ohne Datenverlust installierbar sind.
-- APK und `icon.png` werden auf `main` eingecheckt und zusätzlich als GitHub-Release veröffentlicht (Wunsch Rolf). Erstes Release: v0.1.0 am 01.12.2026.
+- APK und `icon.png` werden auf `main` eingecheckt und zusätzlich als GitHub-Release veröffentlicht (Wunsch Rolf). Erstes Release: v0.1.0 am 01.12.2026, aktuell v0.2.0 vom 05.12.2026.
