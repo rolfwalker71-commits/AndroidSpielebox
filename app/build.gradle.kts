@@ -21,8 +21,8 @@ android {
         applicationId = "ch.rolfwalker.spielebox"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2026120101
-        versionName = "0.1.0"
+        versionCode = 2026120501
+        versionName = "0.2.0"
     }
 
     signingConfigs {
