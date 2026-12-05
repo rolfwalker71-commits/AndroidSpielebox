@@ -11,6 +11,10 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Wo die App nach Updates sucht; für Tests z. B. -PupdateApi=http://10.0.2.2:5481/latest.json (nur Debug erlaubt http://).
+val updateApi = providers.gradleProperty("updateApi")
+    .getOrElse("https://api.github.com/repos/rolfwalker71-commits/AndroidSpielebox/releases/latest")
+
 android {
     namespace = "ch.rolfwalker.spielebox"
     compileSdk {
@@ -23,6 +27,7 @@ android {
         targetSdk = 36
         versionCode = 2026120501
         versionName = "0.2.0"
+        buildConfigField("String", "UPDATE_API", "\"$updateApi\"")
     }
 
     signingConfigs {
@@ -49,7 +54,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
@@ -71,5 +79,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
     testImplementation("junit:junit:4.13.2")
 }

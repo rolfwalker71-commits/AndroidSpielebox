@@ -22,6 +22,8 @@ if [ $# -ge 2 ] && [ "${NO_GH_RELEASE:-}" = "" ]; then
   git add app/build.gradle.kts Spielebox.apk icon.png
   git commit -m "Release $2 ($1)" || true
   git push
-  tmp=$(mktemp -d); cp Spielebox.apk "$tmp/Spielebox-$2.apk"
-  gh release create "v$2" --target main --title "Spielebox $2" --generate-notes "$tmp/Spielebox-$2.apk" icon.png
+  # Der versionCode im Dateinamen ist nötig: daran erkennt die App ein Update (update/Release.kt).
+  code=$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)
+  tmp=$(mktemp -d); cp Spielebox.apk "$tmp/Spielebox-$2-$code.apk"
+  gh release create "v$2" --target main --title "Spielebox $2" --generate-notes "$tmp/Spielebox-$2-$code.apk" icon.png
 fi

@@ -131,6 +131,8 @@ import ch.rolfwalker.spielebox.viergewinnt.Connect4Level
 import ch.rolfwalker.spielebox.viergewinnt.Connect4LinkScreen
 import ch.rolfwalker.spielebox.viergewinnt.Connect4Model
 import ch.rolfwalker.spielebox.viergewinnt.Connect4Screen
+import ch.rolfwalker.spielebox.update.UpdateCard
+import ch.rolfwalker.spielebox.update.UpdateFooter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -531,9 +533,11 @@ private fun HomeContent(
                 verticalArrangement = Arrangement.spacedBy(if (regular) 30.dp else 22.dp),
             ) {
                 ui.Header(Modifier.stagger(ui, 0), remindersOn)
+                UpdateCard()
                 ui.DailySection(Modifier.stagger(ui, 1), dayKey)
                 if (entries.isNotEmpty()) ui.ResumeSection(Modifier.stagger(ui, 2))
                 ui.Cards()
+                UpdateFooter()
             }
         }
     }
