@@ -25,8 +25,8 @@ android {
         applicationId = "ch.rolfwalker.spielebox"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2026120501
-        versionName = "0.2.0"
+        versionCode = 2026120502
+        versionName = "0.3.0"
         buildConfigField("String", "UPDATE_API", "\"$updateApi\"")
     }
 
