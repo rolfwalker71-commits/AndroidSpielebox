@@ -1,6 +1,6 @@
 # AndroidSpielebox – Übergabe
 
-Stand: 01.12.2026 19:45
+Stand: 01.12.2026 19:37
 
 ## Ziel
 Android-Fassung der iOS-App Spielebox (Repo `rolfwalker71-commits/Spielebox`), möglichst 1:1 portiert, für Android-Handys und -Tablets mit angepasstem Layout. Repo: https://github.com/rolfwalker71-commits/AndroidSpielebox (öffentlich), Branch `main`. Befehle und Architektur: `CLAUDE.md`.
